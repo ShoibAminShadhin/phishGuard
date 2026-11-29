@@ -4,10 +4,10 @@ export const SAMPLE_URLS: DatasetSample[] = [
   {
     id: 'sample-1',
     title: 'Microsoft 365 Cloud Credential Harvester',
-    url: 'https://login.microsoftonline.security-account-portal.xyz/common/oauth2/authorize?client_id=update&prompt=login',
+    url: 'https://login.microsoftonline.security-account-portal.work/common/oauth2/authorize?client_id=update&prompt=login',
     actualLabel: 'PHISHING',
     category: 'Cloud Credential Harvester',
-    description: 'Subdomain stacking mimicking Microsoft OAuth with high-risk .xyz TLD and urgent authentication tokens.',
+    description: 'Subdomain stacking mimicking Microsoft OAuth with high-risk .work TLD and urgent authentication tokens.',
     targetedBrand: 'Microsoft / 365',
   },
   {

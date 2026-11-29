@@ -31,7 +31,7 @@ export const BatchScannerTab: React.FC<BatchScannerTabProps> = ({
   const [inputText, setInputText] = useState('');
   const [results, setResults] = useState<FullScanResult[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [riskFilter, setRiskFilter] = useState<'ALL' | 'PHISHING' | 'SUSPICIOUS' | 'SAFE'>('ALL');
+  const [riskFilter, setRiskFilter] = useState<'ALL' | 'PHISHING' | 'SUSPICIOUS' | 'SAFE' | 'INVALID'>('ALL');
 
   const handleProcessBatch = async (textToProcess?: string) => {
     const raw = (textToProcess !== undefined ? textToProcess : inputText).trim();
@@ -58,13 +58,15 @@ export const BatchScannerTab: React.FC<BatchScannerTabProps> = ({
     for (const url of trimmed) {
       const features = extractUrlFeatures(url);
       const mlScore = classifyUrlFeatures(features, sensitivity);
-      await recordScanUsage({
-        url: features.url,
-        defangedUrl: features.defangedUrl,
-        verdict: mlScore.decision,
-        probability: mlScore.percentage,
-        riskLevel: mlScore.riskLevel,
-      });
+      if (features.isValidUrl) {
+        await recordScanUsage({
+          url: features.url,
+          defangedUrl: features.defangedUrl,
+          verdict: mlScore.decision,
+          probability: mlScore.percentage,
+          riskLevel: mlScore.riskLevel,
+        });
+      }
       batchResults.push({
         id: 'batch-' + Math.random().toString(36).substring(2, 9),
         timestamp: Date.now(),
@@ -124,10 +126,12 @@ export const BatchScannerTab: React.FC<BatchScannerTabProps> = ({
     if (riskFilter === 'PHISHING') return r.mlScore.riskLevel === 'MALICIOUS_PHISHING';
     if (riskFilter === 'SUSPICIOUS') return r.mlScore.riskLevel === 'SUSPICIOUS';
     if (riskFilter === 'SAFE') return r.mlScore.riskLevel === 'SAFE' || r.mlScore.riskLevel === 'LOW_RISK';
+    if (riskFilter === 'INVALID') return r.mlScore.riskLevel === 'INVALID';
     return true;
   });
 
   const total = results.length;
+  const invalidCount = results.filter((r) => r.mlScore.riskLevel === 'INVALID').length;
   const phishingCount = results.filter((r) => r.mlScore.riskLevel === 'MALICIOUS_PHISHING').length;
   const suspiciousCount = results.filter((r) => r.mlScore.riskLevel === 'SUSPICIOUS').length;
   const safeCount = results.filter((r) => r.mlScore.riskLevel === 'SAFE' || r.mlScore.riskLevel === 'LOW_RISK').length;
@@ -276,6 +280,16 @@ export const BatchScannerTab: React.FC<BatchScannerTabProps> = ({
                   >
                     Safe ({safeCount})
                   </button>
+                  {invalidCount > 0 && (
+                    <button
+                      onClick={() => setRiskFilter('INVALID')}
+                      className={`px-2.5 py-1 rounded transition-colors ${
+                        riskFilter === 'INVALID' ? 'bg-slate-800 text-amber-300 border border-amber-800/50' : 'text-slate-400'
+                      }`}
+                    >
+                      Invalid ({invalidCount})
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -303,8 +317,10 @@ export const BatchScannerTab: React.FC<BatchScannerTabProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-800/50">
                   {filteredResults.map((item) => {
+                    const isInvalid = item.mlScore.riskLevel === 'INVALID';
                     const isPhish = item.mlScore.riskLevel === 'MALICIOUS_PHISHING';
                     const isSusp = item.mlScore.riskLevel === 'SUSPICIOUS';
+                    const isSafe = item.mlScore.riskLevel === 'SAFE';
 
                     return (
                       <tr
@@ -314,29 +330,39 @@ export const BatchScannerTab: React.FC<BatchScannerTabProps> = ({
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           <span
                             className={`font-semibold font-mono text-[11px] px-2 py-0.5 rounded ${
-                              isPhish
+                              isInvalid
+                                ? 'bg-slate-900 text-amber-300 border border-amber-800/60'
+                                : isPhish
                                 ? 'bg-rose-950 text-rose-300 border border-rose-800/60'
                                 : isSusp
                                 ? 'bg-amber-950 text-amber-300 border border-amber-800/60'
                                 : 'bg-emerald-950 text-emerald-300 border border-emerald-800/60'
                             }`}
                           >
-                            {item.mlScore.decision}
+                            {isInvalid ? 'INVALID URL' : item.mlScore.decision}
                           </span>
                         </td>
 
                         <td className="py-2.5 px-3 font-mono font-bold whitespace-nowrap">
-                          <span
-                            className={
-                              isPhish
-                                ? 'text-rose-400'
-                                : isSusp
-                                ? 'text-amber-400'
-                                : 'text-emerald-400'
-                            }
-                          >
-                            {item.mlScore.percentage}%
-                          </span>
+                          {isInvalid ? (
+                            <span className="text-amber-400">N/A</span>
+                          ) : isSafe ? (
+                            <span className="text-emerald-400">
+                              {item.mlScore.cleanPercentage}% Clean
+                            </span>
+                          ) : (
+                            <span
+                              className={
+                                isPhish
+                                  ? 'text-rose-400'
+                                  : isSusp
+                                  ? 'text-amber-400'
+                                  : 'text-emerald-400'
+                              }
+                            >
+                              {item.mlScore.percentage}% Risk
+                            </span>
+                          )}
                         </td>
 
                         <td className="py-2.5 px-3 font-mono text-slate-300 max-w-sm truncate">
@@ -348,13 +374,19 @@ export const BatchScannerTab: React.FC<BatchScannerTabProps> = ({
                             <span className="text-cyan-300 font-medium">
                               {item.features.targetedBrand}
                             </span>
+                          ) : item.features.trustedBrandName ? (
+                            <span className="text-emerald-300 font-medium">
+                              {item.features.trustedBrandName}
+                            </span>
                           ) : (
                             <span className="text-slate-500">None</span>
                           )}
                         </td>
 
                         <td className="py-2.5 px-3 text-slate-400 max-w-xs truncate">
-                          {item.mlScore.keyRiskDrivers[0]?.label || 'Baseline structural criteria'}
+                          {isInvalid
+                            ? item.features.validationError || 'Invalid URL syntax'
+                            : item.mlScore.keyRiskDrivers[0]?.label || 'Verified clean baseline'}
                         </td>
 
                         <td className="py-2.5 px-3 text-right whitespace-nowrap">

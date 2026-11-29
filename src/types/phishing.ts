@@ -2,6 +2,8 @@ export interface URLFeatures {
   url: string;
   rawUrl: string;
   defangedUrl: string;
+  isValidUrl: boolean;
+  validationError?: string;
   protocol: string;
   hostname: string;
   path: string;
@@ -44,6 +46,8 @@ export interface URLFeatures {
   brandImpersonationDetected: boolean;
   targetedBrand?: string;
   typosquattingDistance?: number;
+  isOfficialTrustedDomain: boolean;
+  trustedBrandName?: string;
   
   // Evasion & Payload Indicators
   hasRedirectParams: boolean;
@@ -63,15 +67,16 @@ export interface FeatureImpact {
   explanation: string;
 }
 
-export type RiskLevel = 'SAFE' | 'LOW_RISK' | 'SUSPICIOUS' | 'MALICIOUS_PHISHING';
+export type RiskLevel = 'INVALID' | 'SAFE' | 'LOW_RISK' | 'SUSPICIOUS' | 'MALICIOUS_PHISHING';
 
 export interface MLScoreResult {
   probability: number; // 0.0 to 1.0
-  percentage: number; // 0 to 100
+  percentage: number; // 0 to 100 (phishing probability)
+  cleanPercentage: number; // 0 to 100 (cleanliness score)
   riskLevel: RiskLevel;
   confidence: number; // 0 to 100
   classificationThreshold: number;
-  decision: 'FLAGGED_PHISHING' | 'CLEARED_BENIGN';
+  decision: 'FLAGGED_PHISHING' | 'CLEARED_BENIGN' | 'INVALID_URL';
   keyRiskDrivers: FeatureImpact[];
   keyProtectiveDrivers: FeatureImpact[];
   allFeatureImpacts: FeatureImpact[];

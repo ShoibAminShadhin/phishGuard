@@ -18,6 +18,25 @@ interface FeatureWeight {
 
 export const FEATURE_WEIGHTS: FeatureWeight[] = [
   {
+    key: 'isOfficialTrustedDomain',
+    label: 'Verified Official Domain Reputation',
+    weight: 2.5,
+    evaluate: (f) => {
+      if (f.isOfficialTrustedDomain) {
+        return {
+          rawValue: f.trustedBrandName || 'Verified Domain',
+          impact: -3.2,
+          explanation: `Canonical domain belongs to verified authentic organization (${f.trustedBrandName || f.hostname})`,
+        };
+      }
+      return {
+        rawValue: 'Standard Unlisted',
+        impact: 0,
+        explanation: 'Domain is evaluated purely on structural and lexical features',
+      };
+    },
+  },
+  {
     key: 'brandImpersonationDetected',
     label: 'Brand Spoofing / Typosquatting',
     weight: 2.8,
@@ -146,7 +165,7 @@ export const FEATURE_WEIGHTS: FeatureWeight[] = [
     weight: 1.2,
     evaluate: (f) => {
       const entropy = f.domainEntropy;
-      if (entropy > 3.85) {
+      if (entropy > 3.85 && !f.isOfficialTrustedDomain) {
         return {
           rawValue: `${entropy} bits (High)`,
           impact: 1.4,
@@ -172,14 +191,14 @@ export const FEATURE_WEIGHTS: FeatureWeight[] = [
     label: 'Subdomain Stacking Depth',
     weight: 1.1,
     evaluate: (f) => {
-      if (f.numSubdomains >= 3) {
+      if (f.numSubdomains >= 3 && !f.isOfficialTrustedDomain) {
         return {
           rawValue: `${f.numSubdomains} subdomains`,
           impact: 1.5,
           explanation: 'Excessive subdomain depth used to camouflage the real hosting domain',
         };
       }
-      if (f.numSubdomains === 2) {
+      if (f.numSubdomains === 2 && !f.isOfficialTrustedDomain) {
         return {
           rawValue: '2 subdomains',
           impact: 0.5,
@@ -199,69 +218,69 @@ export const FEATURE_WEIGHTS: FeatureWeight[] = [
     weight: 0.9,
     evaluate: (f) => {
       const len = f.urlLength;
-      if (len > 120) {
+      if (len > 120 && !f.isOfficialTrustedDomain) {
         return {
           rawValue: `${len} chars (Abnormally Long)`,
           impact: 1.3,
           explanation: 'Extreme URL length designed to push malicious parameters beyond address bar viewing window',
         };
       }
-      if (len > 75) {
+      if (len > 90 && !f.isOfficialTrustedDomain) {
         return {
           rawValue: `${len} chars`,
-          impact: 0.5,
+          impact: 0.4,
           explanation: 'Long URL with extensive path/query tokens',
         };
       }
       return {
-        rawValue: `${len} chars (Compact)`,
+        rawValue: `${len} chars (Normal)`,
         impact: -0.4,
-        explanation: 'Standard concise URL structure',
+        explanation: 'Standard URL structure',
       };
     },
   },
   {
     key: 'numHyphens',
-    label: 'Hyphen Delimiter Count',
+    label: 'Hostname Hyphen Count',
     weight: 0.8,
     evaluate: (f) => {
-      if (f.numHyphens >= 4) {
+      if (f.numHyphens >= 3 && !f.isOfficialTrustedDomain) {
         return {
           rawValue: `${f.numHyphens} hyphens`,
           impact: 1.2,
-          explanation: 'Frequent hyphenation is a prominent indicator of multi-word spoofing (e.g. apple-id-login-verify)',
+          explanation: 'Frequent hostname hyphenation is a prominent indicator of multi-word spoofing (e.g. apple-id-login-verify)',
         };
       }
-      if (f.numHyphens >= 2) {
+      if (f.numHyphens === 2 && !f.isOfficialTrustedDomain) {
         return {
           rawValue: `${f.numHyphens} hyphens`,
           impact: 0.4,
-          explanation: 'Multiple hyphens in URL structure',
+          explanation: 'Multiple hyphens in domain structure',
         };
       }
       return {
         rawValue: `${f.numHyphens} hyphens`,
         impact: -0.2,
-        explanation: 'Low hyphen density',
+        explanation: 'Normal domain hyphen density',
       };
     },
   },
   {
     key: 'hasRedirectParams',
-    label: 'Open Redirect Chains',
+    label: 'External Open Redirect Chains',
     weight: 1.0,
     evaluate: (f) => {
       if (f.hasRedirectParams) {
         return {
           rawValue: f.matchedRedirectParams.join(', '),
           impact: 1.1,
-          explanation: `URL contains redirect parameters (${f.matchedRedirectParams.join(', ')}) capable of masking the landing target`,
+          explanation: `URL contains external redirect parameters (${f.matchedRedirectParams.join(', ')}) capable of masking the landing target`,
         };
       }
       return {
         rawValue: 'None',
         impact: -0.2,
-        explanation: 'No open redirect query parameters identified',
+        explanation: 'No external open redirect query parameters identified',
       };
     },
   },
@@ -308,7 +327,7 @@ export const FEATURE_WEIGHTS: FeatureWeight[] = [
     label: 'Domain Digit Density',
     weight: 0.8,
     evaluate: (f) => {
-      if (f.digitRatioDomain > 0.25) {
+      if (f.digitRatioDomain > 0.25 && !f.isIpAddress && !f.isOfficialTrustedDomain) {
         return {
           rawValue: `${(f.digitRatioDomain * 100).toFixed(0)}% numbers`,
           impact: 1.0,
@@ -324,14 +343,14 @@ export const FEATURE_WEIGHTS: FeatureWeight[] = [
   },
   {
     key: 'numDots',
-    label: 'Dot Delimiter Count',
+    label: 'Hostname Dot Count',
     weight: 0.6,
     evaluate: (f) => {
-      if (f.numDots >= 4) {
+      if (f.numDots >= 4 && !f.isIpAddress && !f.isOfficialTrustedDomain) {
         return {
           rawValue: `${f.numDots} dots`,
           impact: 0.9,
-          explanation: 'Excessive dots in hostname and path often disguise multi-tier phishing redirects',
+          explanation: 'Excessive dots in hostname often disguise multi-tier phishing subdomains',
         };
       }
       return {
@@ -346,7 +365,7 @@ export const FEATURE_WEIGHTS: FeatureWeight[] = [
     label: 'HTTPS Security Transport',
     weight: 0.5,
     evaluate: (f) => {
-      if (!f.isHttps) {
+      if (!f.isHttps && !f.isOfficialTrustedDomain) {
         return {
           rawValue: 'Insecure HTTP',
           impact: 0.8,
@@ -354,9 +373,9 @@ export const FEATURE_WEIGHTS: FeatureWeight[] = [
         };
       }
       return {
-        rawValue: 'HTTPS Encrypted',
+        rawValue: f.isHttps ? 'HTTPS Encrypted' : 'Official Domain',
         impact: -0.3,
-        explanation: 'HTTPS protocol enabled',
+        explanation: f.isHttps ? 'HTTPS protocol enabled' : 'Verified domain origin',
       };
     },
   },
@@ -374,6 +393,24 @@ export function classifyUrlFeatures(
 ): MLScoreResult {
   const startTime = performance.now();
   const threshold = SENSITIVITY_THRESHOLDS[sensitivity];
+
+  // Return immediate INVALID_URL result when syntax/format validation fails
+  if (!features.isValidUrl) {
+    const endTime = performance.now();
+    return {
+      probability: 0,
+      percentage: 0,
+      cleanPercentage: 0,
+      riskLevel: 'INVALID',
+      confidence: 100,
+      classificationThreshold: threshold,
+      decision: 'INVALID_URL',
+      keyRiskDrivers: [],
+      keyProtectiveDrivers: [],
+      allFeatureImpacts: [],
+      computationTimeMs: Number((endTime - startTime).toFixed(2)),
+    };
+  }
 
   const allFeatureImpacts: FeatureImpact[] = [];
   let logit = -1.45; // Calibrated intercept for benign baseline prior probability
@@ -398,23 +435,43 @@ export function classifyUrlFeatures(
   }
 
   // Hard heuristic triggers for extreme zero-day attack combos:
-  // e.g. Direct IP + Password keywords = instant 98%
   if (features.isIpAddress && features.sensitiveKeywordCount > 0) {
     logit = Math.max(logit, 3.8);
   }
-  // Brand spoofing + High-risk TLD = instant high risk
   if (features.brandImpersonationDetected && features.hasSuspiciousTld) {
     logit = Math.max(logit, 3.5);
   }
-  // IDN Homoglyph with Punycode = instant high risk
   if (features.isIdnHomoglyph && features.sensitiveKeywordCount > 0) {
     logit = Math.max(logit, 3.6);
   }
 
+  // Sort feature drivers by magnitude of impact
+  const sortedDrivers = [...allFeatureImpacts].sort((a, b) => Math.abs(b.impactScore) - Math.abs(a.impactScore));
+  const keyRiskDrivers = sortedDrivers.filter(d => d.direction === 'RISK').slice(0, 5);
+  const keyProtectiveDrivers = sortedDrivers.filter(d => d.direction === 'SAFE').slice(0, 5);
+
   // Calculate final probability using sigmoid
   let probability = sigmoid(logit);
-  probability = Math.max(0.01, Math.min(0.999, probability));
+
+  // Calibrate genuine websites to 100% clean (0% phishing probability)
+  // 1. Verified official trusted domains without severe evasion tricks
+  const isVerifiedCleanOfficial =
+    features.isOfficialTrustedDomain &&
+    features.numAtSymbols === 0 &&
+    !features.hasExecutableExt &&
+    !features.hasRedirectParams;
+
+  // 2. Any valid HTTPS URL with zero adverse risk drivers across all 17 model dimensions
+  const isZeroRiskGenuine = keyRiskDrivers.length === 0 && features.isHttps;
+
+  if (isVerifiedCleanOfficial || isZeroRiskGenuine) {
+    probability = 0;
+  } else {
+    probability = Math.max(0.01, Math.min(0.999, probability));
+  }
+
   const percentage = Number((probability * 100).toFixed(1));
+  const cleanPercentage = Number((100 - percentage).toFixed(1));
 
   // Determine Risk Level
   let riskLevel: RiskLevel = 'SAFE';
@@ -431,20 +488,16 @@ export function classifyUrlFeatures(
   // Decision based on selected threshold
   const decision = probability >= threshold ? 'FLAGGED_PHISHING' : 'CLEARED_BENIGN';
 
-  // Sort feature drivers by magnitude of impact
-  const sortedDrivers = [...allFeatureImpacts].sort((a, b) => Math.abs(b.impactScore) - Math.abs(a.impactScore));
-  const keyRiskDrivers = sortedDrivers.filter(d => d.direction === 'RISK').slice(0, 5);
-  const keyProtectiveDrivers = sortedDrivers.filter(d => d.direction === 'SAFE').slice(0, 5);
-
-  // Confidence calculation (higher distance from threshold = higher model confidence)
+  // Confidence calculation
   const margin = Math.abs(probability - threshold);
-  const confidence = Math.min(99, Math.round(60 + margin * 80));
+  const confidence = probability === 0 ? 100 : Math.min(99, Math.round(60 + margin * 80));
 
   const endTime = performance.now();
 
   return {
     probability,
     percentage,
+    cleanPercentage,
     riskLevel,
     confidence,
     classificationThreshold: threshold,

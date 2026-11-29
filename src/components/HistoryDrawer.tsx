@@ -58,8 +58,11 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             </div>
           ) : (
             history.map((scan) => {
+              const isInvalid = scan.mlScore.riskLevel === 'INVALID';
               const isPhish = scan.mlScore.riskLevel === 'MALICIOUS_PHISHING';
               const isSusp = scan.mlScore.riskLevel === 'SUSPICIOUS';
+              const isSafe = scan.mlScore.riskLevel === 'SAFE';
+              const cleanPct = scan.mlScore.cleanPercentage ?? Number((100 - scan.mlScore.percentage).toFixed(1));
 
               return (
                 <div
@@ -73,14 +76,20 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                   <div className="flex items-center justify-between">
                     <span
                       className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
-                        isPhish
+                        isInvalid
+                          ? 'bg-slate-900 text-amber-300 border border-amber-800/60'
+                          : isPhish
                           ? 'bg-rose-950 text-rose-300 border border-rose-900/50'
                           : isSusp
                           ? 'bg-amber-950 text-amber-300 border border-amber-900/50'
                           : 'bg-emerald-950 text-emerald-300 border border-emerald-900/50'
                       }`}
                     >
-                      {scan.mlScore.decision} ({scan.mlScore.percentage}%)
+                      {isInvalid
+                        ? 'INVALID URL'
+                        : isSafe
+                        ? `CLEARED BENIGN (${cleanPct}% Clean)`
+                        : `${scan.mlScore.decision} (${scan.mlScore.percentage}%)`}
                     </span>
 
                     <span className="text-[10px] text-slate-500 font-mono">

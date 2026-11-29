@@ -27,6 +27,8 @@ import {
   Terminal,
   ChevronRight,
   ExternalLink,
+  AlertCircle,
+  Ban,
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
@@ -84,7 +86,7 @@ export const ScannerTab: React.FC<ScannerTabProps> = ({
     const features = extractUrlFeatures(urlToProcess);
     const mlScore = classifyUrlFeatures(features, sensitivity);
 
-    if (!isInitialMount) {
+    if (!isInitialMount && features.isValidUrl) {
       const allowed = await recordScanUsage({
         url: features.url,
         defangedUrl: features.defangedUrl,
@@ -304,7 +306,7 @@ ${currentScan.threatIntel ? `AI Threat Vector: ${currentScan.threatIntel.attackV
                 type="text"
                 value={inputUrl}
                 onChange={(e) => setInputUrl(e.target.value)}
-                placeholder="Enter suspicious URL or IP (e.g. login.microsoftonline.security-account.xyz)..."
+                placeholder="Enter suspicious URL or IP (e.g. login.microsoftonline.security-account.work)..."
                 className="w-full pl-10 pr-20 py-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 placeholder-slate-500 font-mono focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all shadow-inner"
               />
               {inputUrl && (
@@ -328,7 +330,7 @@ ${currentScan.threatIntel ? `AI Threat Vector: ${currentScan.threatIntel.attackV
           </form>
 
           {/* Defanged representation helper banner */}
-          {features && (
+          {features && features.isValidUrl && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800/80 text-xs">
               <div className="flex items-center gap-2 overflow-hidden">
                 <span className="font-mono text-slate-500 text-[11px] uppercase tracking-wider shrink-0">
@@ -364,6 +366,97 @@ ${currentScan.threatIntel ? `AI Threat Vector: ${currentScan.threatIntel.attackV
 
       {/* Main Results Grid */}
       {currentScan && ml && features && (
+        ml.riskLevel === 'INVALID' ? (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Left Column: Invalid URL Card */}
+            <div className="lg:col-span-1">
+              <div className="rounded-2xl border p-6 shadow-xl bg-slate-900/90 border-amber-700/50 relative overflow-hidden">
+                <div className="flex items-start gap-3 mb-6">
+                  <div className="w-12 h-12 rounded-xl flex items-center justify-center p-2.5 bg-amber-500/15 text-amber-400 border border-amber-500/40 shrink-0">
+                    <Ban className="w-7 h-7" />
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 block">
+                      URL Syntax Validation
+                    </span>
+                    <h3 className="text-lg font-extrabold tracking-tight text-amber-300">
+                      INVALID URL
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-center justify-center py-4">
+                  <div className="relative w-44 h-44 flex items-center justify-center">
+                    <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="40"
+                        className="stroke-slate-800 fill-none stroke-[9]"
+                        strokeDasharray="6 4"
+                      />
+                    </svg>
+                    <div className="absolute flex flex-col items-center justify-center text-center px-3">
+                      <AlertCircle className="w-8 h-8 text-amber-400 mb-1" />
+                      <span className="text-lg font-extrabold font-mono tracking-tight text-amber-300">
+                        INVALID
+                      </span>
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                        Not a Valid URL
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-slate-800/80 text-xs text-slate-400 flex items-center justify-between">
+                  <span>Quota Impact: <strong className="text-emerald-400">0 Scans Used</strong></span>
+                  <span className="font-mono text-amber-400">REJECTED</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Validation Error Details */}
+            <div className="lg:col-span-2">
+              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
+                <div className="flex items-center gap-2.5 border-b border-slate-800/80 pb-3">
+                  <AlertTriangle className="w-5 h-5 text-amber-400" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-white">
+                      Invalid URL Format Detected
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      The target input failed structural syntax checks and was not classified as a phishing or safe site.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-amber-950/20 border border-amber-800/40 text-xs space-y-1.5">
+                  <span className="font-mono uppercase text-[11px] text-amber-400 block font-semibold">
+                    Validation Diagnostic
+                  </span>
+                  <p className="text-amber-200 font-medium text-sm">
+                    {features.validationError || 'The entered string is not a properly formatted web URL.'}
+                  </p>
+                  <p className="text-slate-400 font-mono text-[11px] pt-1 break-all">
+                    Input received: &quot;{features.rawUrl}&quot;
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 text-xs space-y-2">
+                  <span className="font-semibold text-slate-300 block">
+                    Examples of valid URL formats:
+                  </span>
+                  <ul className="space-y-1 text-slate-400 font-mono text-[11px]">
+                    <li>• https://www.google.com</li>
+                    <li>• github.com/torvalds/linux</li>
+                    <li>• http://paypa1-account-resolution.com/signin</li>
+                    <li>• http://185.220.101.45:8080/login</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column: Probability Gauge & Verdict */}
           <div className="lg:col-span-1 space-y-6">
@@ -412,6 +505,8 @@ ${currentScan.threatIntel ? `AI Threat Vector: ${currentScan.threatIntel.attackV
                         ? 'SUSPICIOUS URL'
                         : ml.riskLevel === 'LOW_RISK'
                         ? 'LOW RISK URL'
+                        : ml.cleanPercentage === 100
+                        ? '100% CLEAN WEBSITE'
                         : 'CLEARED BENIGN'}
                     </h3>
                   </div>
@@ -429,7 +524,7 @@ ${currentScan.threatIntel ? `AI Threat Vector: ${currentScan.threatIntel.attackV
                       r="40"
                       className="stroke-slate-900 fill-none stroke-[9]"
                     />
-                    {/* Probability arc */}
+                    {/* Gauge arc: shows cleanPercentage for SAFE, probability for risky URLs */}
                     <circle
                       cx="50"
                       cy="50"
@@ -444,24 +539,45 @@ ${currentScan.threatIntel ? `AI Threat Vector: ${currentScan.threatIntel.attackV
                           : 'stroke-emerald-500'
                       }`}
                       strokeDasharray="251.2"
-                      strokeDashoffset={251.2 - (251.2 * ml.probability)}
+                      strokeDashoffset={
+                        ml.riskLevel === 'SAFE'
+                          ? 251.2 - 251.2 * (ml.cleanPercentage / 100)
+                          : 251.2 - 251.2 * ml.probability
+                      }
                       strokeLinecap="round"
                     />
                   </svg>
 
                   {/* Centered Percentage Display */}
                   <div className="absolute flex flex-col items-center justify-center text-center">
-                    <span className="text-3xl font-extrabold font-mono tracking-tight text-white">
-                      {ml.percentage}%
-                    </span>
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                      Phishing Prob
-                    </span>
+                    {ml.riskLevel === 'SAFE' ? (
+                      <>
+                        <span className="text-3xl font-extrabold font-mono tracking-tight text-emerald-300">
+                          {ml.cleanPercentage}%
+                        </span>
+                        <span className="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-semibold">
+                          Clean & Safe
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-3xl font-extrabold font-mono tracking-tight text-white">
+                          {ml.percentage}%
+                        </span>
+                        <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                          Phishing Prob
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3 text-xs text-slate-400 mt-2 font-mono">
-                  <span>Confidence: <strong className="text-white">{ml.confidence}%</strong></span>
+                  {ml.riskLevel === 'SAFE' ? (
+                    <span>Phishing Risk: <strong className="text-emerald-300">{ml.percentage}%</strong></span>
+                  ) : (
+                    <span>Confidence: <strong className="text-white">{ml.confidence}%</strong></span>
+                  )}
                   <span>·</span>
                   <span>Latency: <strong className="text-white">{ml.computationTimeMs}ms</strong></span>
                 </div>
@@ -499,9 +615,24 @@ ${currentScan.threatIntel ? `AI Threat Vector: ${currentScan.threatIntel.attackV
                 </div>
 
                 <div className="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-slate-800/60">
+                  <span className="text-slate-400">Domain Reputation:</span>
+                  <span className="font-mono text-slate-200">
+                    {features.isOfficialTrustedDomain ? (
+                      <span className="text-emerald-400 font-semibold">
+                        Verified ({features.trustedBrandName || 'Official'})
+                      </span>
+                    ) : features.brandImpersonationDetected ? (
+                      <span className="text-rose-400 font-semibold">Impersonation Flagged</span>
+                    ) : (
+                      'Unlisted / Standard'
+                    )}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-slate-800/60">
                   <span className="text-slate-400">Domain Entropy:</span>
-                  <span className={`font-mono ${features.domainEntropy > 3.8 ? 'text-rose-400 font-bold' : 'text-slate-300'}`}>
-                    {features.domainEntropy} bits {features.domainEntropy > 3.8 ? '(High Randomness)' : ''}
+                  <span className={`font-mono ${features.domainEntropy > 3.85 && !features.isOfficialTrustedDomain ? 'text-rose-400 font-bold' : 'text-slate-300'}`}>
+                    {features.domainEntropy} bits {features.domainEntropy > 3.85 && !features.isOfficialTrustedDomain ? '(High Randomness)' : ''}
                   </span>
                 </div>
 
@@ -514,7 +645,7 @@ ${currentScan.threatIntel ? `AI Threat Vector: ${currentScan.threatIntel.attackV
                       ? 'bg-amber-950 text-amber-300'
                       : 'text-slate-300'
                   }`}>
-                    .{features.tld} ({features.tldRiskLevel})
+                    .{features.tld || 'IP'} ({features.tldRiskLevel})
                   </span>
                 </div>
 
@@ -664,6 +795,7 @@ ${currentScan.threatIntel ? `AI Threat Vector: ${currentScan.threatIntel.attackV
             <FeatureInspector impacts={ml.allFeatureImpacts} />
           </div>
         </div>
+        )
       )}
     </div>
   );
